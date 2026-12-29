@@ -1,21 +1,502 @@
+
 (function(){
-  var burger=document.getElementById('burger'),nav=document.getElementById('mainnav');
-  if(burger&&nav){burger.addEventListener('click',function(){nav.classList.toggle('open');burger.setAttribute('aria-expanded',nav.classList.contains('open')?'true':'false');});}
-  var langBtn=document.getElementById('langBtn'),langMenu=document.getElementById('langMenu');
-  if(langBtn&&langMenu){
-    langBtn.addEventListener('click',function(e){e.stopPropagation();langMenu.classList.toggle('open');langBtn.setAttribute('aria-expanded',langMenu.classList.contains('open')?'true':'false');});
-    /* A tap on a menu link must not be swallowed by the outside-click closer:
-       stop it inside the menu so navigation always proceeds. */
-    langMenu.addEventListener('click',function(e){e.stopPropagation();});
-    document.addEventListener('click',function(e){if(!e.target.closest||!e.target.closest('.lang')){langMenu.classList.remove('open');langBtn.setAttribute('aria-expanded','false');}});
-    document.addEventListener('keydown',function(e){if(e.key==='Escape'){langMenu.classList.remove('open');langBtn.setAttribute('aria-expanded','false');}});
+  // pagers: fixed pages of cards with dots + arrows, optional auto-rotate
+  document.querySelectorAll('.pager').forEach(function(pg){
+    var pages=pg.querySelectorAll('.car-page');
+    if(!pages.length)return;
+    var dots=pg.querySelectorAll('.dots button');
+    var cur=0;
+    function show(i){
+      cur=(i+pages.length)%pages.length;
+      pages.forEach(function(p,j){p.classList.toggle('on',j===cur);});
+      dots.forEach(function(d,j){d.classList.toggle('on',j===cur);});
+    }
+    var prev=pg.querySelector('.car-btn.prev'),next=pg.querySelector('.car-btn.next');
+    if(prev)prev.onclick=function(){show(cur-1);};
+    if(next)next.onclick=function(){show(cur+1);};
+    dots.forEach(function(d,j){d.onclick=function(){show(j);};});
+    if(pg.getAttribute('data-auto')==='1'){
+      var t=setInterval(function(){show(cur+1);},5000);
+      pg.addEventListener('mouseenter',function(){clearInterval(t);});
+    }
+    show(0);
+  });
+  // header search over this site's own products (index embedded per page)
+  var si=document.querySelector('.search input');
+  if(si&&window.SITE_SEARCH){
+    var box=si.closest('.search'),res=box.querySelector('.search-results');
+    var root=si.getAttribute('data-root')||'';
+    function render(q){
+      q=q.trim().toLowerCase();
+      if(!q){res.classList.remove('open');res.innerHTML='';return;}
+      var hits=window.SITE_SEARCH.filter(function(it){return it.n.toLowerCase().indexOf(q)>-1||(it.c||'').toLowerCase().indexOf(q)>-1;}).slice(0,8);
+      if(!hits.length){res.innerHTML='<div class="none">'+(box.getAttribute('data-none')||'No products found')+'</div>';}
+      else{res.innerHTML=hits.map(function(it){return '<a href="'+root+it.u+'">'+it.n+'<span>'+(it.c||'')+'</span></a>';}).join('');}
+      res.classList.add('open');
+    }
+    si.addEventListener('input',function(){render(si.value);});
+    si.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();var a=res.querySelector('a');if(a)location.href=a.href;}});
+    si.addEventListener('blur',function(){setTimeout(function(){res.classList.remove('open');},200);});
+    si.addEventListener('focus',function(){if(si.value)render(si.value);});
   }
-  var top=document.getElementById('toTop');
-  if(top){
-    window.addEventListener('scroll',function(){top.classList.toggle('show',window.scrollY>400);},{passive:true});
-    top.addEventListener('click',function(){window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
-  }
-  /* Inquiry forms on this site POST to Formspree; no JS intercept. */
+  // back to top (floating bar)
+  document.querySelectorAll('.fb-top').forEach(function(b){b.onclick=function(){window.scrollTo({top:0,behavior:'smooth'});};});
+  var tgl=document.querySelector('.nav-toggle'),nav=document.querySelector('nav.main');
+  if(tgl&&nav)tgl.onclick=function(){nav.classList.toggle('open');};
+  // language dropdown: single button, menu opens on click, closes on outside click / Escape
+  document.querySelectorAll('.lang-dd').forEach(function(dd){
+    var btn=dd.querySelector('.lang-btn');
+    btn.addEventListener('click',function(e){e.stopPropagation();var open=dd.classList.toggle('open');btn.setAttribute('aria-expanded',open?'true':'false');});
+  });
+  document.addEventListener('click',function(){document.querySelectorAll('.lang-dd.open').forEach(function(dd){dd.classList.remove('open');var b=dd.querySelector('.lang-btn');if(b)b.setAttribute('aria-expanded','false');});});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'){document.querySelectorAll('.lang-dd.open').forEach(function(dd){dd.classList.remove('open');});}});
+  document.querySelectorAll('form.quote').forEach(function(f){
+    f.addEventListener('submit',function(e){
+      e.preventDefault();
+      var btn=f.querySelector('button[type=submit]');
+      btn.disabled=true;btn.textContent=f.getAttribute('data-sending')||'Sending...';
+      fetch(f.action,{method:'POST',body:new FormData(f),headers:{'Accept':'application/json'}})
+      .then(function(r){if(!r.ok)throw new Error('submit failed');var ok=f.parentElement.querySelector('.form-ok');if(ok)ok.style.display='block';f.style.display='none';})
+      .catch(function(){btn.disabled=false;btn.textContent=f.getAttribute('data-send')||'Send';alert(f.getAttribute('data-fail')||'Submission failed. Please contact us by WhatsApp, LINE or email.');});
+    });
+  });
 })();
 
-(function(){var slides=document.querySelectorAll('.carousel .slide');if(slides.length){var i=0,timer=null;function show(n){slides[i].classList.remove('on');i=(n+slides.length)%slides.length;slides[i].classList.add('on');}function auto(){clearInterval(timer);timer=setInterval(function(){show(i+1);},5000);}var pv=document.querySelector('.carousel .prev'),nx=document.querySelector('.carousel .next');if(pv)pv.addEventListener('click',function(){show(i-1);auto();});if(nx)nx.addEventListener('click',function(){show(i+1);auto();});auto();}})();
+// KakaoTalk QR popup (Korean pages only; no-op elsewhere)
+document.querySelectorAll('[data-kakao-pop]').forEach(function(b){b.addEventListener('click',function(){var p=document.getElementById('kakao-pop');if(p){p.classList.add('open');document.body.style.overflow='hidden';}});});
+document.querySelectorAll('[data-kakao-close]').forEach(function(b){b.addEventListener('click',function(){var p=document.getElementById('kakao-pop');if(p){p.classList.remove('open');document.body.style.overflow='';}});});
+document.addEventListener('click',function(e){var p=document.getElementById('kakao-pop');if(p&&p.classList.contains('open')&&e.target===p){p.classList.remove('open');document.body.style.overflow='';}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){var p=document.getElementById('kakao-pop');if(p&&p.classList.contains('open')){p.classList.remove('open');document.body.style.overflow='';}}});
+
+/* borrowed-features 20261213: WhatsApp prefill + product magnifier + inquiry popup */
+(function(){
+"use strict";
+var host=location.hostname.replace(/^www\./,"");
+var lang=(document.documentElement.lang||"en").toLowerCase().slice(0,2);
+var T={
+en:{wa:"Hello! I found your website "+host+" and I'm interested in: ",h:"Looking for a wholesale quote?",p:"Tell us the product and quantity — we reply with price, MOQ and lead time.",w:"Chat on WhatsApp",f:"Send an inquiry"},
+zh:{wa:"您好！我在贵站 "+host+" 看到这个产品，想咨询批发：",h:"需要批发报价吗？",p:"告诉我们产品和数量，我们回复价格、起订量和交期。",w:"WhatsApp 聊天",f:"发送询盘"},
+ko:{wa:"안녕하세요! "+host+" 사이트에서 이 제품을 보고 도매 문의를 드립니다: ",h:"도매 견적이 필요하신가요?",p:"제품과 수량을 알려주시면 가격, 최소주문량, 납기를 회신드립니다.",w:"WhatsApp 상담",f:"문의 보내기"},
+ja:{wa:"こんにちは！"+host+" でこの商品を見て、卸売の問い合わせをしたいです：",h:"卸売見積もりが必要ですか？",p:"商品と数量をお知らせください。価格・最小ロット・納期を返信します。",w:"WhatsAppで相談",f:"問い合わせを送る"},
+es:{wa:"¡Hola! Encontré su sitio "+host+" y me interesa: ",h:"¿Busca una cotización mayorista?",p:"Díganos el producto y la cantidad; respondemos con precio, MOQ y plazo.",w:"Chat por WhatsApp",f:"Enviar consulta"},
+ar:{wa:"مرحبًا! وجدت موقعكم "+host+" وأنا مهتم بـ: ",h:"هل تبحث عن عرض سعر بالجملة؟",p:"أخبرنا بالمنتج والكمية وسنرد بالسعر والحد الأدنى ومدة التسليم.",w:"محادثة واتساب",f:"إرسال استفسار"},
+ru:{wa:"Здравствуйте! Нашёл ваш сайт "+host+", интересует: ",h:"Нужна оптовая цена?",p:"Укажите товар и количество — ответим с ценой, MOQ и сроком.",w:"Чат в WhatsApp",f:"Отправить запрос"},
+pt:{wa:"Olá! Encontrei seu site "+host+" e tenho interesse em: ",h:"Procurando cotação no atacado?",p:"Informe o produto e a quantidade; respondemos com preço, MOQ e prazo.",w:"Conversar no WhatsApp",f:"Enviar consulta"},
+fr:{wa:"Bonjour ! J'ai trouvé votre site "+host+" et je suis intéressé par : ",h:"Vous cherchez un devis de gros ?",p:"Indiquez le produit et la quantité ; nous répondons avec prix, MOQ et délai.",w:"Discuter sur WhatsApp",f:"Envoyer une demande"},
+id:{wa:"Halo! Saya menemukan situs "+host+" dan tertarik dengan: ",h:"Butuh penawaran grosir?",p:"Sebutkan produk dan jumlahnya; kami balas harga, MOQ, dan waktu produksi.",w:"Chat WhatsApp",f:"Kirim pertanyaan"},
+vi:{wa:"Xin chào! Tôi thấy trang "+host+" và quan tâm đến: ",h:"Bạn cần báo giá sỉ?",p:"Cho chúng tôi biết sản phẩm và số lượng; chúng tôi báo giá, MOQ và thời gian giao.",w:"Chat WhatsApp",f:"Gửi yêu cầu"},
+th:{wa:"สวัสดีครับ! ผมเห็นเว็บไซต์ "+host+" และสนใจ: ",h:"ต้องการใบเสนอราคาขายส่งไหม?",p:"บอกสินค้าและจำนวน เราจะตอบราคา MOQ และเวลาผลิต",w:"แชท WhatsApp",f:"ส่งคำถาม"},
+ms:{wa:"Helo! Saya jumpa laman "+host+" dan berminat dengan: ",h:"Perlukan sebut harga borong?",p:"Beritahu produk dan kuantiti; kami balas harga, MOQ dan masa siap.",w:"Sembang WhatsApp",f:"Hantar pertanyaan"}
+};
+var t=T[lang]||T.en;
+function pageTitle(){var s=(document.title||"").split(/[|–—]/)[0].trim();return s.length>70?s.slice(0,70):s;}
+var waMsg=t.wa+pageTitle();
+var waLinks=document.querySelectorAll('a[href*="wa.me/8618300232331"]');
+for(var i=0;i<waLinks.length;i++){var a=waLinks[i];
+  if(a.href.indexOf("text=")===-1){a.href+=(a.href.indexOf("?")===-1?"?":"&")+"text="+encodeURIComponent(waMsg);}
+  a.addEventListener("click",function(){try{sessionStorage.setItem("waClicked","1");}catch(e){}});
+}
+/* product image magnifier */
+if(/\/products\/|product-\d+\.html/.test(location.pathname)){
+  var imgs=document.querySelectorAll("main img, article img, .pd-main, .product img, .gallery img");
+  imgs.forEach(function(img){
+    if(/logo|icon|qr/i.test(img.className+" "+img.src))return;
+    function arm(){
+      if(img.naturalWidth<500||img.clientWidth<220)return;
+      img.style.cursor="zoom-in";img.style.transition="transform .18s ease";
+      img.addEventListener("mousemove",function(e){
+        var r=img.getBoundingClientRect();
+        img.style.transformOrigin=((e.clientX-r.left)/r.width*100)+"% "+((e.clientY-r.top)/r.height*100)+"%";
+        img.style.transform="scale(2)";img.style.position="relative";img.style.zIndex="6";
+        img.style.boxShadow="0 12px 40px rgba(0,0,0,.35)";
+      });
+      img.addEventListener("mouseleave",function(){img.style.transform="";img.style.zIndex="";img.style.boxShadow="";});
+      img.addEventListener("click",function(e){
+        if(img.style.transform){img.style.transform="";img.style.zIndex="";img.style.boxShadow="";}
+        else{var r=img.getBoundingClientRect();
+          img.style.transformOrigin=((e.clientX-r.left)/r.width*100)+"% "+((e.clientY-r.top)/r.height*100)+"%";
+          img.style.transform="scale(2)";img.style.position="relative";img.style.zIndex="6";
+          img.style.boxShadow="0 12px 40px rgba(0,0,0,.35)";}
+      });
+    }
+    if(img.complete)arm();else img.addEventListener("load",arm);
+  });
+}
+/* GA4+GTM 20261213: GA4 direct gtag per site + shared GTM container GTM-PJFLJMVD.
+   Do NOT add a GA4 tag inside GTM later without removing this direct gtag (double count). */
+(function(){
+var M={"jishto.cn":"G-MZQE199Q4B","qizhonggj.cn":"G-9X6D6DL3JD","huosidun.com.cn":"G-8PDFRSVCY1","cmgloves.cn":"G-6KT3H3KWXL","cmvest.cn":"G-11VXDDM2K0"};
+var id=M[location.hostname.replace(/^www\./,"")];
+if(!id)return;
+function load(){
+var s=document.createElement("script");s.async=true;
+s.src="https://www.googletagmanager.com/gtag/js?id="+id;
+document.head.appendChild(s);
+window.dataLayer=window.dataLayer||[];
+function gtag(){dataLayer.push(arguments);}
+window.gtag=gtag;
+gtag("js",new Date());
+gtag("config",id);
+if(!/qizhonggj\.cn|huosidun\.com\.cn/.test(location.hostname)){(function(w,d,sc,l,i){w[l]=w[l]||[];w[l].push({"gtm.start":new Date().getTime(),event:"gtm.js"});
+var f=d.getElementsByTagName(sc)[0],j=d.createElement(sc),dl=l!="dataLayer"?"&l="+l:"";
+j.async=true;j.src="https://www.googletagmanager.com/gtm.js?id="+i+dl;
+f.parentNode.insertBefore(j,f);})(window,document,"script","dataLayer","GTM-PJFLJMVD");}
+}
+if("requestIdleCallback" in window){requestIdleCallback(load,{timeout:4000});}else{setTimeout(load,2500);}
+})();
+
+/* Trust/quote strip 20261213 (peer-borrowed: MOQ numbers + 3-line WhatsApp quote prompt) */
+(function(){
+var host=location.hostname.replace(/^www\./,"");
+var lang=(document.documentElement.lang||"en").slice(0,2);
+var MOQ={
+"jishto.cn":{en:"Trial 50 pairs · Wholesale 300+ · OEM 500 pairs/colour",zh:"试单50双 · 批发300双起 · OEM每色500双起",ko:"시험 주문 50켤레 · 도매 300켤레부터 · OEM 색상당 500켤레부터",ja:"試し注文50足 · 卸300足〜 · OEM 1色500足〜"},
+"qizhonggj.cn":{en:"Wholesale only",zh:"只做批发",ko:"도매 전용",ja:"卸売専用"},
+"huosidun.com.cn":{en:"MOQ 50 pcs per model · Max outer diameter 600 mm",zh:"每型号50件起订 · 最大外径600mm",ko:"모델당 최소 50개 · 최대 외경 600mm",ja:"1型番50個〜 · 最大外径600mm"},
+"cmgloves.cn":{en:"Trial 50 pairs · Wholesale 300+ · OEM 500 pairs",zh:"试单50双 · 批发300双起 · OEM 500双起",ko:"시험 주문 50켤레 · 도매 300켤레부터 · OEM 500켤레부터",ja:"試し注文50双 · 卸300双〜 · OEM 500双〜"},
+"cmvest.cn":{en:"Wholesale only",zh:"只做批发",ko:"도매 전용",ja:"卸売専用"}
+};
+var ASK={
+en:"Send product + quantity + destination on WhatsApp for a fast quote",
+zh:"WhatsApp 发产品+数量+目的地，快速报价",
+ko:"카카오톡/WhatsApp으로 제품+수량+목적지를 보내주시면 빠르게 견적드립니다",
+ja:"WhatsAppで製品+数量+仕向地を送るとすぐ見積もり"
+};
+var m=MOQ[host]; if(!m)return;
+function add(){
+ if(document.getElementById("trust-strip"))return;
+ var d=document.createElement("div"); d.id="trust-strip";
+ d.style.cssText="background:#0f2a4a;color:#fff;text-align:center;padding:14px 56px 14px 16px;font-size:14.5px;line-height:1.6";
+ var a=document.createElement("a");
+ a.href="https://wa.me/8618300232331"; a.target="_blank"; a.rel="noopener";
+ a.style.cssText="color:#ffd166;font-weight:700;text-decoration:underline";
+ a.textContent=ASK[lang]||ASK.en;
+ d.textContent=(m[lang]||m.en)+" — ";
+ d.appendChild(a);
+ var f=document.querySelector("footer");
+ if(f&&f.parentNode){f.parentNode.insertBefore(d,f);}else{document.body.appendChild(d);}
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",add);else add();
+})();
+
+/* Heatmap recorder idle-load 20261214 (tag removed for speed) */
+(function(){
+var M={"jishto.cn":"67ada3ff-fa00-40d1-941c-f4e08e4457eb","qizhonggj.cn":"818e88b4-4994-4c42-be84-cbedc9a1e986","huosidun.com.cn":"c08b6caf-e113-43e9-a12d-0769407ab3f3","cmgloves.cn":"2f7dc912-326b-4f45-8591-62f598d7e0f8","cmvest.cn":"c61191a4-92a0-429c-a20c-407fb5ac8dac"};
+var id=M[location.hostname.replace(/^www\./,"")]; if(!id)return;
+function load(){var s=document.createElement("script");s.async=true;s.src="https://tj.qizhonggj.cn/recorder-real.js";s.setAttribute("data-website-id",id);document.head.appendChild(s);}
+if("requestIdleCallback" in window){requestIdleCallback(load,{timeout:6000});}else{setTimeout(load,4000);}
+})();
+
+/* Process strip 20261214 (borrowed from lifasourcing.com: clear next steps) */
+(function(){
+var lang=(document.documentElement.lang||"en").slice(0,2);
+var T={
+en:["1. Send inquiry","2. Get quote","3. Approve sample","4. Production + QC","5. Ship & documents"],
+zh:["1. 发询盘","2. 报价","3. 确认样品","4. 生产+质检","5. 发货+单证"],
+ko:["1. 문의","2. 견적","3. 샘플 확인","4. 생산+검품","5. 선적+서류"],
+ja:["1. お問い合わせ","2. 見積もり","3. サンプル確認","4. 生産+検品","5. 出荷+書類"]};
+var steps=T[lang]||T.en;
+function add(){
+ if(document.getElementById("process-strip"))return;
+ var d=document.createElement("div"); d.id="process-strip";
+ d.style.cssText="background:#eef2f6;color:#0f2a4a;text-align:center;padding:12px 56px 12px 16px;font-size:14px;font-weight:600";
+ d.textContent=steps.join("  →  ");
+ var t=document.getElementById("trust-strip");
+ if(t&&t.parentNode){t.parentNode.insertBefore(d,t);}
+ else{var f=document.querySelector("footer"); if(f&&f.parentNode)f.parentNode.insertBefore(d,f); else document.body.appendChild(d);}
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",add);else add();
+})();
+
+/* Free FAQ assistant v3 20261215: product knowledge + free-text keyword answers */
+(function(){
+var host=location.hostname.replace(/^www\./,"");
+var lang=(document.documentElement.lang||"en").slice(0,2);
+var SITE={
+"jishto.cn":{prod:{en:"safety shoes (steel toe, puncture-resistant work shoes)",zh:"劳保鞋（钢头、防砸防刺穿）",ko:"안전화(스틸토, 방찌름)",ja:"安全靴（鋼先芯、踏み抜き防止）"},
+ moq:{en:"Trial 50 pairs, wholesale 300+ pairs, OEM 500 pairs per colour.",zh:"试单50双，批发300双起，OEM每色500双起。",ko:"시험 50켤레, 도매 300켤레부터, OEM 색상당 500켤레.",ja:"試し50足、卸300足〜、OEM 1色500足〜。"},
+ extra:{en:"Sizes EU 38-46. In-stock colours for small orders; custom colours from 500 pairs.",zh:"尺码 EU 38–46。小单选现货颜色，定做颜色500双起。",ko:"사이즈 EU 38-46. 소량은 재고 색상, 맞춤 색상은 500켤레부터.",ja:"サイズEU 38-46。小ロットは在庫色、カスタム色は500足〜。"}},
+"qizhonggj.cn":{prod:{en:"hotel towels, bath towels, face towels and textile sets",zh:"酒店毛巾、浴巾、面巾和纺织套装",ko:"호텔 타월, 바스 타월, 페이스 타월",ja:"ホテルタオル、バスタオル、フェイスタオル"},
+ moq:{en:"Wholesale only.",zh:"只做批发。",ko:"도매 전용.",ja:"卸売専用。"},
+ extra:{en:"Size, GSM, colour, logo embroidery and packaging can be customised.",zh:"尺寸、克重、颜色、刺绣logo、包装都能定制。",ko:"사이즈, GSM, 색상, 자수 로고, 포장 맞춤 가능.",ja:"サイズ、GSM、色、刺繍ロゴ、包装カスタム可。"}},
+"huosidun.com.cn":{prod:{en:"ball bearings and roller bearings (outer diameter up to 600 mm)",zh:"球轴承和滚子轴承（外径最大600mm）",ko:"볼 베어링, 롤러 베어링(외경 최대 600mm)",ja:"ボールベアリング、ローラーベアリング（外径最大600mm）"},
+ moq:{en:"MOQ 50 pcs per model.",zh:"每型号50件起订。",ko:"모델당 최소 50개.",ja:"1型番50個〜。"},
+ extra:{en:"Send the bearing model number and quantity for an exact quote.",zh:"发轴承型号和数量，我们报准确价。",ko:"베어링 모델 번호와 수량을 보내주세요.",ja:"型番と数量を送ると正確に見積もりします。"}},
+"cmgloves.cn":{prod:{en:"string knit work gloves and disposable non-woven shoe covers / caps",zh:"线手套和无纺布一次性鞋套/帽子",ko:"면장갑, 일회용 부직포 신발커버/캡",ja:"軍手、不織布使い捨てシューズカバー/キャップ"},
+ moq:{en:"Trial 50 pairs, wholesale 300+ pairs, OEM 500 pairs.",zh:"试单50双，批发300双起，OEM 500双起。",ko:"시험 50켤레, 도매 300켤레부터, OEM 500켤레.",ja:"試し50双、卸300双〜、OEM 500双〜。"},
+ extra:{en:"Cotton, polyester-cotton and nylon options in different weights.",zh:"棉纱、涤棉、尼龙多种材质和克重可选。",ko:"면, 폴리면, 나일론 다양한 재질과 중량.",ja:"綿、ポリ綿、ナイロン各種素材と重量。"}},
+"cmvest.cn":{prod:{en:"rain boots, raincoats, disposable aprons and sleeve covers",zh:"雨靴、雨衣、一次性围裙和套袖",ko:"장화, 우비, 일회용 앞치마, 토시",ja:"長靴、レインコート、使い捨てエプロン、アームカバー"},
+ moq:{en:"Wholesale only.",zh:"只做批发。",ko:"도매 전용.",ja:"卸売専用。"},
+ extra:{en:"PU and PVC options. Tell us the item and quantity for a quote.",zh:"PU和PVC材质可选。告诉我们品类和数量即可报价。",ko:"PU, PVC 재질 선택 가능. 품목과 수량을 알려주세요.",ja:"PU、PVC素材選択可。品目と数量をどうぞ。"}}
+};
+var s=SITE[host]||SITE["jishto.cn"];
+function L(o){return o[lang]||o.en;}
+var T={
+en:{name:"Anna · Sales Assistant",hello:"Hi! We make "+L(s.prod)+". Ask me anything, or tap a question below.",open:"Ask Anna",
+ q:["Minimum order?","Samples?","Custom logo / OEM?","Lead time?","How to get a quote?"],
+ a:["MOQ","Samples are paid (sample fee + freight by buyer) and can be deducted from your bulk order. Send the model and quantity and we will confirm the sample cost.","Yes. Size, colour, logo and packaging can be customised. Send your logo and requirements and we will confirm what is possible and the cost.","Lead time depends on model and quantity. Send product + quantity + destination and we will confirm the schedule with the quote.","Send product + quantity + destination on WhatsApp and we will reply with a quote."],
+ cta:"Chat on WhatsApp",online:"Online · replies fast",ph:"Type your question…",send:"Send",
+ price:"Prices depend on model, quantity and destination. Send those three on WhatsApp and we will quote fast. "+L(s.moq),
+ ship:"We ship worldwide from Qingdao, China. Send your destination city/port and quantity and we will check freight options (EXW / FOB / CIF).",
+ pay:"Bank transfer (T/T) prepaid is standard. For large orders, 30% deposit + 70% before shipment can be discussed.",
+ cert:"We provide factory test reports with the goods. Tell us which standard your market needs and we will confirm what documents we can supply.",
+ size:L(s.extra), unknown:"Good question. For an accurate answer, send it on WhatsApp with the product and quantity — we reply fast."},
+zh:{name:"Anna · 销售助理",hello:"您好！我们做"+L(s.prod)+"。直接打字问我，或点下面的问题。",open:"问 Anna",
+ q:["起订量多少？","样品怎么订？","能定制logo吗？","交期多久？","怎么报价？"],
+ a:["MOQ","样品收费（样品费+运费买家付），下大货可抵扣。发型号和数量，我们确认样品费用。","可以。尺寸、颜色、logo、包装都能定制，发logo和要求过来，我们确认能不能做和费用。","交期看型号和数量。发产品+数量+目的地，报价时一起确认排期。","WhatsApp发产品+数量+目的地，我们回复报价。"],
+ cta:"WhatsApp 聊聊",online:"在线 · 回复快",ph:"输入你的问题…",send:"发送",
+ price:"价格看型号、数量和目的地。WhatsApp发这三样，我们快速报价。"+L(s.moq),
+ ship:"青岛发货，全球可达。发目的城市/港口和数量，我们查运费（EXW/FOB/CIF都能报）。",
+ pay:"银行转账预付为主。大单可谈30%定金+发货前付清70%。",
+ cert:"随货提供工厂检测报告。告诉我们你市场需要什么标准，我们确认能提供哪些文件。",
+ size:L(s.extra), unknown:"这个问题发WhatsApp问我们最准，带上产品和数量，回复很快。"},
+ko:{name:"Anna · 영업 어시스턴트",hello:"안녕하세요! "+L(s.prod)+" 전문입니다. 궁금한 점을 입력하거나 아래 질문을 눌러주세요.",open:"Anna에게 문의",
+ q:["최소 주문 수량은?","샘플은 어떻게 주문하나요?","로고 맞춤 가능한가요?","납기는 얼마나 걸리나요?","견적은 어떻게 받나요?"],
+ a:["MOQ","샘플은 유료입니다(샘플비+운송비 구매자 부담, 본주문 시 차감 가능). 모델과 수량을 보내주시면 샘플 비용을 확인해 드립니다.","가능합니다. 사이즈, 색상, 로고, 포장 맞춤 가능합니다. 로고와 요구사항을 보내주시면 가능 여부와 비용을 확인해 드립니다.","납기는 모델과 수량에 따라 다릅니다. 제품+수량+목적지를 보내주시면 견적과 함께 일정을 확인해 드립니다.","카카오톡/WhatsApp으로 제품+수량+목적지를 보내주시면 견적을 드립니다."],
+ cta:"WhatsApp 상담",online:"온라인 · 빠른 답변",ph:"질문을 입력하세요…",send:"보내기",
+ price:"가격은 모델, 수량, 목적지에 따라 다릅니다. 세 가지를 보내주시면 빠르게 견적 드립니다. "+L(s.moq),
+ ship:"중국 칭다오에서 전 세계 배송합니다. 목적지와 수량을 알려주시면 운임을 확인해 드립니다.",
+ pay:"은행 송금 선불이 기본입니다. 대량 주문은 계약금 30% + 선적 전 70% 협의 가능합니다.",
+ cert:"제품과 함께 공장 시험 보고서를 제공합니다. 필요한 기준을 알려주세요.",
+ size:L(s.extra), unknown:"정확한 답변을 위해 제품과 수량을 카카오톡/WhatsApp으로 보내주세요."},
+ja:{name:"Anna · 営業アシスタント",hello:"こんにちは！"+L(s.prod)+"の専門です。質問を入力するか、下をタップしてください。",open:"Annaに質問",
+ q:["最低注文数は？","サンプルは？","ロゴカスタムは？","納期は？","見積もり方法は？"],
+ a:["MOQ","サンプルは有料です（サンプル代+送料は購入者負担、本注文で差し引き可）。型番と数量を送ると費用を確認します。","可能です。サイズ、色、ロゴ、包装のカスタムができます。ロゴと要望を送ると可否と費用を確認します。","納期は型番と数量によります。製品+数量+仕向地を送ると見積もりと一緒に確認します。","WhatsAppで製品+数量+仕向地を送ると見積もりを返します。"],
+ cta:"WhatsAppで相談",online:"オンライン · 返信早い",ph:"質問を入力…",send:"送信",
+ price:"価格は型番、数量、仕向地によります。3点を送るとすぐ見積もりします。"+L(s.moq),
+ ship:"青島から世界中へ発送します。仕向地と数量を送ると運賃を確認します。",
+ pay:"銀行送金前払いが基本です。大口は手付30%+出荷前70%も相談可。",
+ cert:"工場試験報告書を同梱します。必要な規格を教えてください。",
+ size:L(s.extra), unknown:"正確な回答のため、製品と数量をWhatsAppで送ってください。"}
+};
+var t=T[lang]||T.en;
+
+var TOPICS=[
+ [/glove.*material|material.*glove|手套.*材质|材质.*手套|장갑.*재질|軍手.*素材/i,{en:"String knit gloves: cotton, polyester-cotton and nylon, different weights.",zh:"线手套有棉纱、涤棉、尼龙，多种克重。",ko:"면장갑: 면, 폴리면, 나일론 다양한 중량.",ja:"軍手：綿、ポリ綿、ナイロン各種重量。"}],
+ [/face towel|hand towel|面巾|手巾|페이스 타월|フェイスタオル/i,{en:"Face towel is smaller (about 30x30-35x35cm) for face; hand towel is larger (about 35x75-50x100cm) for hands.",zh:"面巾小（约30×30–35×35）擦脸，手巾大（约35×75–50×100）擦手。",ko:"페이스 타월은 작고 핸드 타월은 더 큽니다.",ja:"フェイスタオルは小さく、ハンドタオルは大きめです。"}],
+ [/precision|p0|p5|p6|精度|정밀|精度/i,{en:"Standard precision P0, P6 and P5 available by model. Send model + quantity.",zh:"轴承精度 P0、P6、P5 按型号可选，发型号数量确认。",ko:"정밀도 P0, P6, P5 모델별 가능.",ja:"精度P0、P6、P5は型番により可。"}],
+
+ [/wash|machine wash|机洗|水洗|세탁|洗濯/i,{en:"Do not machine wash safety shoes. Wipe with a damp cloth and air dry. Guide: /news/can-you-wash-safety-shoes",zh:"劳保鞋不要机洗，湿布擦净、阴干即可。",ko:"안전화는 세탁기 사용 금지, 젖은 천으로 닦아 그늘 건조.",ja:"安全靴は洗濯機不可、湿らせた布で拭いて陰干し。"}],
+ [/6212|6211|6205|6305/i,{en:"Yes, we supply 6212 and other deep groove ball bearings. Send quantity for a quote: /en/news-buy-6212-bearing-wholesale",zh:"6212 等深沟球轴承有货，发数量报价。",ko:"6212 등 베어링 공급 가능, 수량을 보내주세요.",ja:"6212など供給可、数量を送ってください。"}],
+ [/cut.resist|cut proof|防割|방절|耐切創/i,{en:"Our string knit gloves are NOT cut-resistant. They are for general handling, grip and comfort.",zh:"线手套不防割，用于一般搬运、抓握和舒适佩戴。",ko:"면장갑은 방절 기능이 없습니다. 일반 작업용입니다.",ja:"軍手は耐切創ではありません。一般作業用です。"}],
+ [/\bpu\b|pvc|material|材质|재질|素材/i,{en:"Rain gear in PU and PVC. PU is softer/lighter, PVC is tougher/cheaper. Tell us the item.",zh:"雨具 PU 和 PVC 都有，PU 更软更轻，PVC 更耐用便宜。",ko:"PU와 PVC 모두 가능. PU는 가볍고 부드럽고 PVC는 튼튼하고 저렴합니다.",ja:"PUとPVC両方あり。PUは軽く柔らかく、PVCは丈夫で安いです。"}],
+ [/how long.*last|lifespan|寿命|多久坏|수명|寿命/i,{en:"Raincoat life depends on material and use; PVC typically 2-4 seasons with care. Guide: /en/news/how-long-do-raincoats-last",zh:"雨衣寿命看材质和使用，PVC 一般 2–4 季。",ko:"우비 수명은 재질과 사용에 따라 다르며 PVC는 보통 2-4시즌.",ja:"レインコート寿命は素材と使用次第、PVCは通常2-4シーズン。"}],
+ [/mínimo|minimo|quantidade mínima|quantité|mindest|الحد الأدنى/i,{en:"MOQ: trial 50, wholesale 300+, OEM 500.",zh:"起订：试单50、批发300+、OEM 500。",ko:"MOQ: 시험 50, 도매 300+, OEM 500.",ja:"MOQ：試し50、卸300+、OEM 500。"}],
+ [/waterproof|防滑|防水|방수|防水/i,{en:"Tell us the model and use scene; we confirm waterproof/anti-slip specs before quoting.",zh:"发型号和使用场景，报价前确认防水防滑规格。",ko:"모델과 사용 장면을 알려주시면 사양을 확인합니다.",ja:"型番と使用場面を送ると仕様を確認します。"}],
+ [/catalog|catalogue|画册|目录|카탈로그|カタログ/i,{en:"Catalogue download is at the bottom of this page (PDF).",zh:"画册下载在本页底部（PDF）。",ko:"카탈로그는 페이지 하단에서 PDF 다운로드.",ja:"カタログはページ下部からPDFダウンロード。"}]
+];
+
+var RULES=[
+ [/ship|freight|delivery|fob|cif|运费|发货|物流|배송|운임|送料|配送/i,"ship"],
+ [/price|cost|how much|quote|多少钱|价格|报价|가격|견적|価格|見積もり/i,"price"],
+ [/pay|deposit|t\/t|付款|定金|支付|결제|계약금|支払い|手付/i,"pay"],
+ [/certif|test report|standard|认证|检测|证书|인증|시험|認証|規格/i,"cert"],
+ [/size|colour|color|gsm|weight|尺码|尺寸|颜色|克重|사이즈|색상|サイズ|色/i,"size"],
+ [/moq|minimum|起订|最小|최소|最低/i,"moq"],
+ [/sample|样品|샘플|サンプル/i,"sample"],
+ [/logo|oem|custom|定制|맞춤|カスタム/i,"custom"],
+ [/lead time|how long|交期|多久|납기|納期/i,"lead"]
+];
+function answer(text){
+ for(var j=0;j<TOPICS.length;j++){if(TOPICS[j][0].test(text))return TOPICS[j][1][lang]||TOPICS[j][1].en;}
+ for(var i=0;i<RULES.length;i++){ if(RULES[i][0].test(text)){
+  var k=RULES[i][1];
+  if(k==="moq")return L(s.moq);
+  if(k==="sample")return t.a[1]; if(k==="custom")return t.a[2]; if(k==="lead")return t.a[3];
+  return t[k];
+ }}
+ return t.unknown;
+}
+var css="#faq-assistant{position:fixed;left:16px;bottom:16px;z-index:9998;font-family:inherit}"
++"#faq-btn{display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,#123a66,#0f2a4a);color:#fff;border:0;border-radius:999px;padding:9px 18px 9px 10px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(15,42,74,.38);transition:transform .18s ease}"
++"#faq-btn:hover{transform:translateY(-2px)}"
++"#faq-ava{position:relative;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#ffd166,#f4a261);color:#0f2a4a;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px}"
++"#faq-ava::after{content:'';position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#25d366;border:2px solid #fff}"
++"#faq-panel{display:none;width:min(340px,88vw);background:#fff;color:#16283c;border-radius:20px;box-shadow:0 18px 48px rgba(10,30,55,.30);overflow:hidden;margin-bottom:12px;transform-origin:bottom left;animation:faqIn .28s cubic-bezier(.2,.9,.3,1.2)}"
++"@keyframes faqIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}"
++"#faq-head{background:linear-gradient(135deg,#123a66,#0f2a4a);color:#fff;padding:16px 18px;display:flex;gap:12px;align-items:center}"
++"#faq-head .ava{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#ffd166,#f4a261);color:#0f2a4a;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;flex:none}"
++"#faq-head .nm{font-weight:800;font-size:15px}#faq-head .on{font-size:12px;opacity:.85;margin-top:2px}"
++"#faq-body{padding:16px 16px 6px;background:linear-gradient(180deg,#f6f9fc,#fff);max-height:46vh;overflow-y:auto}"
++"#faq-hello{background:#fff;border:1px solid #e3ebf3;border-radius:4px 16px 16px 16px;padding:11px 13px;font-size:13.5px;line-height:1.55;box-shadow:0 2px 8px rgba(15,42,74,.06)}"
++".faq-q{display:block;width:100%;text-align:left;background:#fff;border:1.5px solid #d7e0ea;border-radius:999px;padding:9px 15px;margin:8px 0;font-size:13.5px;cursor:pointer;color:#123a66;font-weight:600;transition:all .15s ease}"
++".faq-q:hover{border-color:#f4a261;background:#fff8ef;transform:translateX(3px)}"
++"#faq-ans{display:none;background:#eef4fb;border-radius:4px 16px 16px 16px;padding:11px 13px;font-size:13.5px;line-height:1.6;margin:10px 0 4px}"
++"#faq-row{display:flex;gap:8px;margin:12px 16px 0}"
++"#faq-input{flex:1;border:1.5px solid #d7e0ea;border-radius:999px;padding:10px 14px;font-size:13.5px;outline:none;min-width:0}"
++"#faq-input:focus{border-color:#f4a261}"
++"#faq-send{background:#123a66;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:13.5px}"
++"#faq-cta{display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#2be07a,#1eb85c);color:#fff;font-weight:800;border-radius:999px;padding:13px;margin:12px 16px 16px;text-decoration:none;font-size:14.5px;box-shadow:0 8px 20px rgba(37,211,102,.35)}"
++"#faq-dot{position:absolute;top:-4px;right:-4px;width:20px;height:20px;border-radius:50%;background:#e63946;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;animation:faqPulse 1.6s infinite}"
++"@keyframes faqPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}";
+function build(){
+ if(document.getElementById("faq-assistant"))return;
+ var st=document.createElement("style"); st.textContent=css; document.head.appendChild(st);
+ var wrap=document.createElement("div"); wrap.id="faq-assistant";
+ var panel=document.createElement("div"); panel.id="faq-panel";
+ panel.innerHTML='<div id="faq-head"><div class="ava">A</div><div><div class="nm"></div><div class="on"></div></div></div>'
+  +'<div id="faq-body"><div id="faq-hello"></div><div id="faq-qs"></div><div id="faq-ans"></div></div>'
+  +'<div id="faq-row"><input id="faq-input" type="text"><button id="faq-send"></button></div>'
+  +'<a id="faq-cta" href="https://wa.me/8618300232331" target="_blank" rel="noopener"></a>';
+ panel.querySelector(".nm").textContent=t.name;
+ panel.querySelector(".on").textContent="● "+t.online;
+ panel.querySelector("#faq-hello").textContent=t.hello;
+ panel.querySelector("#faq-cta").textContent=t.cta;
+ var input=panel.querySelector("#faq-input"); input.placeholder=t.ph;
+ var send=panel.querySelector("#faq-send"); send.textContent=t.send;
+ var qs=panel.querySelector("#faq-qs"), ans=panel.querySelector("#faq-ans");
+ function show(txt){ans.style.display="block";ans.textContent="…";setTimeout(function(){ans.textContent=txt;},450);}
+ t.q.forEach(function(q,i){
+  var b=document.createElement("button"); b.className="faq-q"; b.textContent=q;
+  b.onclick=function(){show(i===0?L(s.moq):t.a[i]);};
+  qs.appendChild(b);
+ });
+ function ask(){var v=input.value.trim(); if(!v)return; show(answer(v)); input.value="";}
+ send.onclick=ask;
+ input.addEventListener("keydown",function(e){if(e.key==="Enter")ask();});
+ var btn=document.createElement("button"); btn.id="faq-btn";
+ btn.innerHTML='<span id="faq-ava">A</span><span></span><span id="faq-dot">1</span>';
+ btn.querySelector("span:nth-child(2)").textContent=t.open;
+ btn.style.position="relative";
+ btn.onclick=function(){
+  var open=panel.style.display!=="block";
+  panel.style.display=open?"block":"none";
+  var dot=document.getElementById("faq-dot"); if(dot)dot.remove();
+ };
+ wrap.appendChild(panel); wrap.appendChild(btn);
+ document.body.appendChild(wrap);
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+
+/* Catalogue download strip 20261216 */
+(function(){
+var host=location.hostname.replace(/^www\./,"");
+var CAT={
+"jishto.cn":[["/assets/catalogues/safety-shoes-catalogue-sport.pdf","Sport Style"],["/assets/catalogues/safety-shoes-catalogue-classic.pdf","Classic Style"]],
+"qizhonggj.cn":"/assets/catalogues/towel-catalogue-2026.pdf",
+"cmgloves.cn":"/assets/catalogues/work-gloves-catalogue-2026.pdf"};
+var url=CAT[host]; if(!url)return; var links=Array.isArray(url)?url:[[url,""]];
+var lang=(document.documentElement.lang||"en").slice(0,2);
+var T={en:["Download our 2026 catalogue (PDF)","All models, specs and packing in one file."],
+zh:["下载2026产品画册（PDF）","全部型号、规格、包装一本看完。"],
+ko:["2026 카탈로그 다운로드 (PDF)","전 모델, 사양, 포장을 한 파일에."],
+ja:["2026カタログをダウンロード（PDF）","全モデル・仕様・包装を1ファイルに。"]};
+var t=T[lang]||T.en;
+function build(){
+ if(document.getElementById("catalogue-strip"))return;
+ var d=document.createElement("div"); d.id="catalogue-strip";
+ d.style.cssText="background:linear-gradient(135deg,#123a66,#0f2a4a);color:#fff;text-align:center;padding:26px 16px";
+ links.forEach(function(lk){
+  var a=document.createElement("a"); a.href=lk[0]; a.setAttribute("download","");
+  a.textContent="⬇ "+t[0]+(lk[1]?" · "+lk[1]:"");
+  a.style.cssText="display:inline-block;background:linear-gradient(135deg,#ffd166,#f4a261);color:#0f2a4a;font-weight:800;border-radius:999px;padding:13px 28px;text-decoration:none;font-size:15px;margin:4px 6px";
+  d.appendChild(a);
+ });
+ var p=document.createElement("div"); p.textContent=t[1];
+ p.style.cssText="margin-top:10px;font-size:13px;opacity:.85";
+ d.appendChild(p);
+ var footer=document.querySelector("footer");
+ if(footer&&footer.parentNode)footer.parentNode.insertBefore(d,footer);
+ else document.body.appendChild(d);
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+})();
+
+/* geo-lang-20261227: homepage auto language by visitor region (Cloudflare
+   /cdn-cgi/trace loc). Local language if this site has it, otherwise English.
+   Chinese is NEVER auto-selected (manual switch only). Manual choice and
+   direct visits to a non-entry language homepage are remembered and never
+   overridden. Bots skipped. Only homepage paths are affected. */
+(function(){
+  try{
+    var path=location.pathname.replace(/index\.html$/,'');
+    if(!/^\/([a-z]{2}(-[a-z]{2})?\/)?$/.test(path))return;
+    if(/bot|crawl|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegram|headless|lighthouse|pagespeed/i.test(navigator.userAgent||''))return;
+    if(navigator.webdriver)return;
+    var langs={},links=document.querySelectorAll('link[rel="alternate"][hreflang]');
+    for(var i=0;i<links.length;i++){
+      var h=(links[i].getAttribute('hreflang')||'').toLowerCase().split('-')[0];
+      if(h&&h!=='x'&&!langs[h]){try{langs[h]=new URL(links[i].href).pathname.replace(/index\.html$/,'');}catch(e){}}
+    }
+    if(!langs.en)return;
+    var cur=null;for(var k in langs){if(langs[k]===path){cur=k;break;}}
+    if(!cur)return;
+    var store=null;try{store=window.localStorage;}catch(e){}
+    function remember(v){try{if(store)store.setItem('cm_lang_manual',v);}catch(e){}}
+    document.addEventListener('click',function(ev){
+      var a=ev.target&&ev.target.closest?ev.target.closest('a[href]'):null;if(!a)return;
+      try{var p=new URL(a.href).pathname.replace(/index\.html$/,'');
+        for(var kk in langs){if(langs[kk]===p){remember(kk);return;}}}catch(e){}
+    },true);
+    var manual=null;try{manual=store&&store.getItem('cm_lang_manual');}catch(e){}
+    if(manual)return;
+    var entry=(path==='/'||cur==='en');
+    if(!entry){remember(cur);return;}
+    var done=false;try{done=!!sessionStorage.getItem('cm_geo_done');}catch(e){}
+    if(done)return;
+    var MAP={KR:'ko',JP:'ja',ID:'id',VN:'vi',TH:'th',MY:'ms',BN:'ms',PH:'tl',IN:'hi',BD:'bn',PK:'ur',LK:'ta',NP:'hi',RU:'ru',BY:'ru',KZ:'ru',KG:'ru',TJ:'ru',UZ:'ru',TM:'ru',AZ:'ru',AM:'ru',GE:'ru',MD:'ru',AE:'ar',SA:'ar',QA:'ar',KW:'ar',OM:'ar',BH:'ar',IQ:'ar',JO:'ar',LB:'ar',SY:'ar',YE:'ar',EG:'ar',LY:'ar',DZ:'ar',MA:'ar',TN:'ar',SD:'ar',PS:'ar',ES:'es',MX:'es',AR:'es',CO:'es',CL:'es',PE:'es',VE:'es',EC:'es',GT:'es',CU:'es',BO:'es',DO:'es',HN:'es',PY:'es',SV:'es',NI:'es',CR:'es',PA:'es',UY:'es',BR:'pt',PT:'pt',AO:'pt',MZ:'pt',TL:'pt',FR:'fr',BE:'fr',SN:'fr',CI:'fr',CM:'fr',ML:'fr',BF:'fr',NE:'fr',TD:'fr',HT:'fr',IR:'fa',AF:'fa',KE:'sw',TZ:'sw',UG:'sw',NG:'ha',CN:'zh',TW:'zh',HK:'zh',MO:'zh'};
+    function go(lang){
+      if(!lang||lang==='zh'||!langs[lang])lang='en';
+      try{sessionStorage.setItem('cm_geo_done','1');}catch(e){}
+      if(langs[lang]!==path)location.replace(langs[lang]+location.search+location.hash);
+    }
+    fetch('/cdn-cgi/trace',{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){
+      var m=t.match(/^loc=([A-Z]{2})/m);go(m?MAP[m[1]]:null);
+    }).catch(function(){
+      var nav=((navigator.language||'en').toLowerCase().split('-')[0]);
+      go(nav==='zh'?'en':nav);
+    });
+  }catch(e){}
+})();
+
+/* uni-rail-20261229: unified right floating rail, same size/order on all sites.
+   Order top->bottom: WhatsApp, [KakaoTalk on Korean pages], Inquiry,
+   Anna AI, Back to top. 56px desktop / 52px mobile, gap 12px.
+   Hides the old floating bar(s); reuses existing inquiry/Anna/Kakao
+   targets where present. Do not remove: generators clone pages that
+   load this JS. Site: cmvest.cn. */
+(function(){
+function build(){
+ if(document.getElementById("uni-rail"))return;
+ var lang=(document.documentElement.lang||"en").toLowerCase().slice(0,2);
+ var isKo=(lang==="ko")||/(^|\/)ko(\/|$)/.test(location.pathname);
+ var L={en:{inq:"Inquiry",anna:"Anna AI",top:"Back to top",kakao:"KakaoTalk"},zh:{inq:"询价",anna:"Anna AI",top:"回到顶部",kakao:"KakaoTalk"},ko:{inq:"문의",anna:"Anna AI",top:"맨 위로",kakao:"KakaoTalk"},ja:{inq:"見積もり",anna:"Anna AI",top:"トップへ",kakao:"KakaoTalk"}};
+ var t=L[lang]||L.en;
+ var qr="/assets/kakaotalk-qr-480.webp";
+ var css="#uni-rail{position:fixed;right:16px;bottom:16px;z-index:9999;display:flex;flex-direction:column;gap:12px;align-items:center}#uni-rail a,#uni-rail button{width:56px;height:56px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;cursor:pointer;text-decoration:none;font-family:inherit;box-shadow:0 8px 24px rgba(0,0,0,.28),0 0 0 2px rgba(255,255,255,.85);padding:0}#uni-rail svg{width:24px;height:24px;display:block;flex:none}#uni-rail .u-lb{font-size:9px;font-weight:700;line-height:1;letter-spacing:.02em;text-align:center}#uni-rail .u-wa{background:#25d366;color:#fff}#uni-rail .u-kakao{background:#fee500;color:#3a1d1d}#uni-rail .u-inq{background:#0e4d7a;color:#fff}#uni-rail .u-anna{background:#123a66;color:#ffd166}#uni-rail .u-anna .u-a{font-size:20px;font-weight:900;line-height:1}#uni-rail .u-top{background:#17191c;color:#fff;font-size:22px;line-height:1}#uni-kakao-pop{position:fixed;inset:0;z-index:10002;display:none;align-items:center;justify-content:center;background:rgba(15,42,74,.55);padding:20px}#uni-kakao-pop.open{display:flex}#uni-kakao-pop .uni-k-card{position:relative;background:#fff;border-radius:16px;padding:28px 26px 22px;text-align:center;max-width:320px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.3);color:#222}#uni-kakao-pop img{width:220px;max-width:100%;height:auto;display:block;margin:0 auto 12px}#uni-kakao-pop .uni-k-close{position:absolute;top:6px;right:10px;border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:#666;padding:8px}.floatbar,.kakao-fab,#faq-btn{display:none!important}#faq-assistant.uni-open{left:auto!important;right:84px!important;bottom:16px!important;z-index:10001!important}#faq-assistant.uni-open #faq-panel{margin-bottom:0}@media(max-width:640px){#uni-rail{right:10px;bottom:12px;gap:10px}#uni-rail a,#uni-rail button{width:52px;height:52px}}";
+ var st=document.createElement("style");st.id="uni-rail-css";st.textContent=css;document.head.appendChild(st);
+ var waHref="https://wa.me/8618300232331";
+ var waSvg='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2z"/></svg>';
+ var kakaoSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.5 2 2 5.9 2 10.6c0 2.7 1.4 5.1 3.6 6.6-.1 1-.6 2.5-1.4 3.4 0 0 2.6.1 4.8-1.3.9.3 1.9.4 3 .4 5.5 0 10-3.9 10-8.6S17.5 2 12 2z" fill="currentColor"/></svg>';
+ var inqSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+ var rail=document.createElement("div");rail.id="uni-rail";rail.setAttribute("aria-label","Quick actions");
+ var html='<a class="u-wa" href="'+waHref+'" target="_blank" rel="noopener" aria-label="WhatsApp" title="WhatsApp">'+waSvg+'<span class="u-lb">WhatsApp</span></a>';
+ if(isKo)html+='<button type="button" class="u-kakao" aria-label="'+t.kakao+' cmAnna" title="'+t.kakao+' cmAnna">'+kakaoSvg+'<span class="u-lb">Kakao</span></button>';
+ html+='<button type="button" class="u-inq" aria-label="'+t.inq+'" title="'+t.inq+'">'+inqSvg+'<span class="u-lb">'+t.inq+'</span></button>'
+ +'<button type="button" class="u-anna" aria-label="'+t.anna+'" title="'+t.anna+'"><span class="u-a">A</span><span class="u-lb">Anna AI</span></button>'
+ +'<button type="button" class="u-top" aria-label="'+t.top+'" title="'+t.top+'">&#8593;</button>';
+ rail.innerHTML=html;
+ document.body.appendChild(rail);
+ rail.querySelector(".u-top").addEventListener("click",function(){window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});});
+ rail.querySelector(".u-anna").addEventListener("click",function(){var wrap=document.getElementById("faq-assistant"),panel=document.getElementById("faq-panel");if(!wrap||!panel)return;var open=panel.style.display!=="block";wrap.classList.toggle("uni-open",open);panel.style.display=open?"block":"none";var dot=document.getElementById("faq-dot");if(dot&&open)dot.remove();});
+ rail.querySelector(".u-inq").addEventListener("click",function(){var q=document.getElementById("quote");if(q){q.scrollIntoView({behavior:"smooth"});return;}var fb=document.querySelector(".floatbar a.fb-quote");var href=fb?fb.getAttribute("href"):null;if(href&&href.charAt(0)!=="#"){location.href=href;return;}var seg=location.pathname.split("/")[1];var prefix=(["en","ja","zh"].indexOf(seg)>=0)?"/"+seg:"";location.href=prefix+"/contact";});
+ var kb=rail.querySelector(".u-kakao");
+ if(kb)kb.addEventListener("click",function(){
+  var pop=document.getElementById("kakao-pop");
+  if(pop){pop.classList.add("open");document.body.style.overflow="hidden";return;}
+  var p=document.getElementById("uni-kakao-pop");
+  if(!p){
+   p=document.createElement("div");p.id="uni-kakao-pop";p.setAttribute("role","dialog");p.setAttribute("aria-label","KakaoTalk");
+   p.innerHTML='<div class="uni-k-card"><button type="button" class="uni-k-close" aria-label="Close">&#10005;</button>'
+    +'<img src="'+qr+'" alt="KakaoTalk QR" width="220" height="220" loading="lazy">'
+    +'<div><b>KakaoTalk</b><br><span>cmAnna (Anna Li)</span><br><small>QR 코드를 스캔하세요</small></div></div>';
+   document.body.appendChild(p);
+   p.addEventListener("click",function(e){if(e.target===p||e.target.classList.contains("uni-k-close")){p.classList.remove("open");document.body.style.overflow="";}});
+  }
+  p.classList.add("open");document.body.style.overflow="hidden";
+ });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
